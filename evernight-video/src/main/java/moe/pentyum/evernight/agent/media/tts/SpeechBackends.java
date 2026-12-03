@@ -1,10 +1,13 @@
 package moe.pentyum.evernight.agent.media.tts;
 
 import java.io.IOException;
+import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Gradio and cloud synthesis services, sharing their voice stores and credential source. */
 public final class SpeechBackends {
+    public final TtsDetector gradio;
+    public final VoiceLibrary voices;
     public final LocalVoices audio;
     public final QwenVoices qwenVoices;
     public final VolcengineCredentials credentials;
@@ -26,6 +29,8 @@ public final class SpeechBackends {
         cosy = new CosyVoiceTtsProvider(config, json, audio);
         breeze = new BreezeTtsProvider(config, json, audio);
         qwen = new QwenTtsProvider(config, qwenVoices, json);
+        gradio = new TtsDetector(List.of(index, cosy, breeze, qwen));
+        this.voices = new VoiceLibrary(audio, qwenVoices, qwen);
         volcengine = new VolcengineTtsProvider(credentials, catalog, json);
     }
 
