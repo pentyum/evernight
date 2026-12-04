@@ -9,11 +9,12 @@
     </parent>
     <groupId>moe.pentyum.evernight.agent</groupId>
     <artifactId>evernight-video</artifactId>
-    <version>0.2.2</version>
+    <version>0.2.3</version>
     <description>Shared replay video assembly and speech synthesis</description>
     <properties><java.version>21</java.version></properties>
     <licenses><license><name>GPL-3.0-only</name></license></licenses>
     <dependencies>
+        <dependency><groupId>org.springframework</groupId><artifactId>spring-core</artifactId></dependency>
         <dependency><groupId>tools.jackson.core</groupId><artifactId>jackson-databind</artifactId></dependency>
         <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></dependency>
         <dependency>

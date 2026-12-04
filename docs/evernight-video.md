@@ -14,7 +14,7 @@
 
 ## 媒体命令
 
-以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.2.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
+以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.3.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
 
 | 命令参数 | 输入和用途 |
 | --- | --- |
@@ -72,3 +72,9 @@ Windows 使用相同的参数，将 `-cp` 的值写为 `"evernight-video/target/
 ```
 
 `alignment` 表示读到了 WAV 的 `LIST/INFO/ICMT` 注释，且其中的 `words` 与朗读文本对齐。每个词包含 `word`、`startTime`、`endTime`（秒）。词时间戳缺失或无法匹配时，结果标为 `estimate`，结合录音停顿和标记在分句内的位置估时。`tts-manifest` 重采样时保留这些注释，后续可以直接对缓存的 WAV 定位标记。[时间轴实现](../evernight-video/src/main/resources/static/evernight-video/speech-timeline.js)
+
+## 模型视觉形象
+
+`VisualIdentityLibrary` 接受应用的媒体数据根目录，在其 `visual-identities/<组 ID>/` 下保存自定义 PNG 和组名。随库提供的默认组包含 16 张全身 WebP。调用 `portraitModel(vendor, model)` 匹配形象，`resolve(group, model)` 选出实际可用的组，`image(ref)` 读取图片。缺少专属立绘时回退到默认组。未匹配的模型返回空值。
+
+管理端可通过 `catalog`、`create`、`upload` 和 `remove` 列表、建组、覆盖和恢复立绘。PNG 上限为 8 MB 和 2000 万像素。HTTP 权限、选择形象组的界面与画面排版由使用方提供。
