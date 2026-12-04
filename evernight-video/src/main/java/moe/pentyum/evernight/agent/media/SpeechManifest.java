@@ -3,6 +3,7 @@ package moe.pentyum.evernight.agent.media;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import moe.pentyum.evernight.agent.media.tts.*;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,16 +23,27 @@ final class SpeechManifest {
         for (Line line : json.readValue(Files.readString(manifest), Line[].class)) {
             var request = new TtsProvider.Request(endpoint, preset, line.text(), 1.0/speed, "narrator");
             byte[] audio = provider.synthesize(request);
-            Wav.decode(audio);
-            // Remote engines can return different sample rates. Emit the same PCM format as the offline engine.
-            Path raw = Files.createTempFile(line.output().toAbsolutePath().getParent(), ".speech-", ".wav");
+            writePcm(audio, config.ffmpeg(), line.output());
+        }
+    }
+
+    static void writePcm(byte[] audio, String ffmpeg, Path output) throws Exception {
+        Wav.decode(audio);
+        Path directory = output.toAbsolutePath().getParent();
+        Path raw = Files.createTempFile(directory, ".speech-", ".wav");
+        try {
+            Files.write(raw, audio);
+            Path normalized = Files.createTempFile(directory, ".speech-44100-", ".wav");
             try {
-                Files.write(raw, audio);
-                var process = new ProcessBuilder(config.ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                        "-i", raw.toString(), "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", line.output().toString()).inheritIO().start();
+                // ICMT holds the provider's word times in seconds, independent of sample rate.
+                var process = new ProcessBuilder(ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", raw.toString(), "-map_metadata", "0", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le",
+                        normalized.toString()).inheritIO().start();
                 try { if (process.waitFor()!=0) throw new IOException("无法转换配音音频"); }
                 finally { if (process.isAlive()) process.destroyForcibly(); }
-            } finally { Files.deleteIfExists(raw); }
-        }
+                // A cache watcher should only ever see the complete WAV and its metadata.
+                Files.move(normalized, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(normalized); }
+        } finally { Files.deleteIfExists(raw); }
     }
 }
