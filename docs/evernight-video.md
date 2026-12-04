@@ -1,0 +1,74 @@
+# evernight-video 接入指南
+
+`evernight-video` 提供配音后端、时间轴和视频封装。应用传入最终朗读文本、音色和画面，决定哪些音频可复用，以及怎样将字幕或标记叠到成片。Maven 坐标和构建步骤见[仓库首页](../README.md)。
+
+## Java 与浏览器接口
+
+| 任务 | 接口与用法 |
+| --- | --- |
+| 合成 WAV | 在 `moe.pentyum.evernight.agent.media` 包中，`SpeechSynthesizer<R>.synthesize(request)` 返回 RIFF/WAVE 字节。`synthesizeAndStore(request, target)` 可交给应用保存。离线 MeloTTS 使用 `MeloSpeech`。 |
+| 接入远程引擎 | `media.tts.SpeechBackends` 根据应用提供的 `TtsConfig`、JSON 映射器、音色和密钥配置创建后端。`provider(id)` 可选择 IndexTTS、Qwen3-TTS、CosyVoice、Breeze-TTS 或火山语音。`TtsProvider.Request` 携带服务地址、音色、朗读文本、时长倍率、配音角色及语言。 |
+| 探测服务与管理音色 | `backends.gradio.probe(endpoint)` 按已注册引擎的 `detectionOrder()` 从小到大探测，同优先级按引擎 ID 排序。所有引擎均未识别时，返回 IndexTTS 的探测结果。`backends.voices` 提供 `VoiceLibrary`，可管理参考录音、参考原文和 Qwen3 克隆音色。目录与账号隔离由宿主应用配置。 |
+| 浏览器字幕和标记 | Spring Boot 默认静态资源映射下可载入 `/evernight-video/speech-timeline.js`。`SpeechTimeline.wavCues(arrayBuffer, text, offsets)` 返回下文定义的标记时间。`words(buffer)` 读取 WAV 词时间戳，`cuts(...)` 将词与分句对齐，`splitAtPauses(...)` 按停顿估算采样切点。 |
+| 拼接成片 | `ReplayEncoder.joinEmbeddedAudio(...)` 拼接自带音轨的片段。`joinNarratedScenes(...)` 为预编码的画面合入单声道 PCM 旁白。两者接收 `BooleanSupplier` 判断任务是否继续。可先写同一文件系统内的临时 MP4，完成后调用 `publish(partial, movie)` 原子替换成品。 |
+
+## 媒体命令
+
+以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.2.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
+
+| 命令参数 | 输入和用途 |
+| --- | --- |
+| `narrate MODEL_HOME --manifest speech.json [--speed 1.0]` | 在同一 MeloTTS 模型会话内生成多段 WAV。也可用 `narrate MODEL_HOME TEXT_FILE OUTPUT_WAV` 合成一段。 |
+| `tts-manifest ENGINE PRESET ENDPOINT SPEED speech.json` | 调用指定的远程配音后端，用 FFmpeg 把每条结果转为 44.1 kHz、单声道 PCM16 WAV。需要 Maven 运行时依赖。 |
+| `speech-cues cues.json times.json` | 通过 PATH 中的 Node.js 读取每段 WAV，计算文本标记出现的时间。 |
+| `mux scenes.ffconcat speech.pcm SAMPLE_RATE output.mp4` | 调用 FFmpeg 拼接画面并编码 AAC 音轨。`speech.pcm` 为裸的单声道有符号 16 位小端 PCM，`SAMPLE_RATE` 以 Hz 计。清单可用 `file 'scene-01.mp4'` 引用清单目录下的片段。 |
+
+### 离线旁白
+
+`MODEL_HOME` 应含可运行的 `venv` 和 `vits-melo-tts-zh_en/` 模型目录。使用 `java -jar JAR narrate MODEL_HOME --manifest speech.json`。每条记录在 `text` 与 `text_file` 中选择一个，并指定唯一的输出路径。`text_file` 和 `output` 的相对路径均以清单目录为基准。语速取值为 0.5 至 2，1 为原速。
+
+```json
+[
+  {"text": "第一段旁白。", "output": "audio/01.wav"},
+  {"text_file": "chapter-02.txt", "output": "audio/02.wav"}
+]
+```
+
+### 远程配音清单
+
+`tts-manifest` 接受 `index-tts`、`qwen3-tts`、`cosyvoice`、`breeze-tts` 和 `volcengine`。将 `EVERNIGHT_TTS_DIRECTORY` 设为本次使用的音色与配置目录。火山引擎可通过 `VOLCENGINE_TTS_API_KEY` 传入密钥。`SPEED` 为 0.5 至 2 的语速倍率，传给 Java 后端的时长倍率为其倒数。每项包含 `text` 和 `output`。建议使用绝对输出路径，或先按**进程工作目录**建立输出目录。
+
+```json
+[
+  {"text": "第一段旁白。", "output": "audio/01.wav"}
+]
+```
+
+独立运行此命令时需要 Jackson 等运行时依赖。在仓库根目录运行以下命令可准备类路径。执行示例前，把 `PRESET` 和服务地址换成所选服务的值。
+
+```sh
+mvn -f evernight-video/pom.xml package dependency:copy-dependencies "-DincludeScope=runtime"
+java -cp "evernight-video/target/*:evernight-video/target/dependency/*" moe.pentyum.evernight.agent.media.MediaTool tts-manifest index-tts PRESET http://127.0.0.1:7860 1.0 speech.json
+```
+
+Windows 使用相同的参数，将 `-cp` 的值写为 `"evernight-video/target/*;evernight-video/target/dependency/*"`。
+
+### 从朗读文本定位标记
+
+`java -jar JAR speech-cues cues.json times.json` 读取单声道 PCM16 WAV。`wav` 的相对路径以**进程工作目录**为基准。`text` 填写实际送去合成的文本，`offsets` 按 **Unicode 码点**从 0 起计，须严格递增且小于文本长度。例如下列文本中的望远镜占一个码点，三个数字标记从 3、7、10 开始。
+
+```json
+[
+  {"wav": "audio/01.wav", "text": "🔭看＃7，再看12和7。", "offsets": [3, 7, 10]}
+]
+```
+
+输出和输入逐项对应。`seconds` 是相对于该段 WAV 开头的秒数，依次对应 `offsets`。下例展示了三个标记分别在第 1、2、3 秒出现时的结果。
+
+```json
+[
+  {"source": "alignment", "seconds": [1, 2, 3]}
+]
+```
+
+`alignment` 表示读到了 WAV 的 `LIST/INFO/ICMT` 注释，且其中的 `words` 与朗读文本对齐。每个词包含 `word`、`startTime`、`endTime`（秒）。词时间戳缺失或无法匹配时，结果标为 `estimate`，结合录音停顿和标记在分句内的位置估时。`tts-manifest` 重采样时保留这些注释，后续可以直接对缓存的 WAV 定位标记。[时间轴实现](../evernight-video/src/main/resources/static/evernight-video/speech-timeline.js)

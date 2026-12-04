@@ -4,8 +4,8 @@ Evernight 为 AI 狼人杀和原星观测台提供 Java 共享库。两个模块
 
 | Maven 模块 | 当前版本 | 功能 |
 | --- | --- | --- |
-| `evernight-server` | `0.2.0` | 对局与观战接口、SSE 事件、规则配置、客户端下载和模型识别 |
-| `evernight-video` | `0.2.2` | 语音合成、音色管理、词级时间戳、配音时间轴和视频拼接 |
+| [`evernight-server`](docs/evernight-server.md) | `0.2.0` | 对局与观战接口、SSE 事件、规则配置、客户端下载和模型识别 |
+| [`evernight-video`](docs/evernight-video.md) | `0.2.2` | 语音合成、音色管理、媒体命令、JSON 清单和配音时间轴 |
 
 ## 本地构建
 
@@ -16,7 +16,7 @@ mvn clean verify
 node --test evernight-video/src/test/js/speech-cues.test.cjs
 ```
 
-两个 JAR 分别生成在 `evernight-server/target/` 和 `evernight-video/target/`。运行 `mvn install` 可将它们安装到本机 Maven 仓库。只需一个库时，例如仅安装媒体库，可运行 `mvn -pl evernight-video install`。
+两个 JAR 分别生成在 `evernight-server/target/` 和 `evernight-video/target/`。首次从源码接入时，克隆本仓库，在根目录运行 `mvn install`，再构建使用这两个库的应用。只需媒体库时，可运行 `mvn -pl evernight-video install`。升级时请核对应用 POM 指定的模块版本。
 
 ## 应用接入
 
