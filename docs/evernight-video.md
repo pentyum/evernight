@@ -14,7 +14,7 @@
 
 ## 媒体命令
 
-以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.4.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
+以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.5.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
 
 | 命令参数 | 输入和用途 |
 | --- | --- |
@@ -80,3 +80,12 @@ Windows 使用相同的参数，将 `-cp` 的值写为 `"evernight-video/target/
 应用可通过 `VisualIdentityLibrary(output, additionalModels)` 注册没有内置图片的模型 ID。形象组可单独上传这些模型的 PNG。`catalog().models()` 包含所有可配置 ID，各组的 `models()` 列出该组已有图片的 ID。自定义组和默认组都缺图时，`image(ref).exists()` 返回 `false`。
 
 管理端可通过 `catalog`、`create`、`upload` 和 `remove` 列表、建组、覆盖和恢复立绘。PNG 上限为 8 MB 和 2000 万像素。HTTP 权限、选择形象组的界面与画面排版由使用方提供。
+
+
+## Qwen3 本地强制对齐
+
+`QwenTtsProvider` 检查 Gradio 配置中是否声明了 `align_timeline`。支持该接口时，共享库先按用户选择的时长倍率调整 WAV，再将最终音频、合成原文和语言（`Chinese` 或 `English`）交给对齐器。接口的第一个返回值为 JSON 对象，`words` 中每项包含 `word`、`startTime` 和 `endTime`，时间单位为秒。共享库将这些标记写进原 WAV 的 `LIST/INFO/ICMT` 注释。转码、分句和引用定位与火山配音共用时间轴读取逻辑。
+
+批量入口 `tts-manifest` 的每条清单记录可用 `"language":"en"` 指定英文朗读和对齐，省略时采用中文。
+
+普通 Qwen3 服务仍可用于配音。对齐接口失败时保留已合成的音频并记录警告，缺少标记的录音走停顿估时。之前缓存的 WAV 保留原有时间信息。

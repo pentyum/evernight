@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Batch input contains already prepared speech and local output paths supplied by the renderer. */
 final class SpeechManifest {
-    record Line(String text, Path output) {}
+    record Line(String text, Path output, String language) {}
     static void render(String engine, String preset, String endpoint, double speed, Path manifest) throws Exception {
         if (!Double.isFinite(speed) || speed < 0.5 || speed > 2) throw new IllegalArgumentException("Invalid speech speed");
         String directory = System.getenv("EVERNIGHT_TTS_DIRECTORY");
@@ -21,7 +21,8 @@ final class SpeechManifest {
                 System.getenv().getOrDefault("VOLCENGINE_TTS_API_KEY", ""));
         var provider = backends.provider(engine);
         for (Line line : json.readValue(Files.readString(manifest), Line[].class)) {
-            var request = new TtsProvider.Request(endpoint, preset, line.text(), 1.0/speed, "narrator");
+            var request = new TtsProvider.Request(endpoint, preset, line.text(), 1.0/speed, "narrator",
+                    line.language() == null ? "zh-CN" : line.language());
             byte[] audio = provider.synthesize(request);
             writePcm(audio, config.ffmpeg(), line.output());
         }

@@ -88,9 +88,19 @@ public final class QwenTtsProvider implements TtsProvider {
         QwenVoices.Asset asset = voices.asset(request.preset());
         GradioClient client = client(request.endpoint());
         JsonNode file = client.upload(asset.bytes(), "voice.pt");
-        JsonNode result = client.run("load_prompt_and_gen", json.createArrayNode().add(file).add(request.text())
-                .add(request.english() ? "English" : "Chinese"));
-        return PcmTempo.stretch(client.download(resultPath(result)), request.durationFactor());
+        String language = request.english() ? "English" : "Chinese";
+        JsonNode result = client.run("load_prompt_and_gen", json.createArrayNode().add(file).add(request.text()).add(language));
+        byte[] wav = PcmTempo.stretch(client.download(resultPath(result)), request.durationFactor());
+        if (!client.has("align_timeline")) return wav;
+        try {
+            var audio = client.upload(wav, "speech.wav");
+            var outputs = client.run("align_timeline", json.createArrayNode().add(audio).add(request.text()).add(language));
+            return SpeechTimeline.fromAlignment(wav, outputs.path(0), json);
+        } catch (IOException failure) {
+            System.getLogger(QwenTtsProvider.class.getName()).log(System.Logger.Level.WARNING,
+                    "Qwen3 对齐失败，保留已合成的音频，使用停顿估时", failure);
+            return wav;
+        }
     }
 
     private static String resultPath(JsonNode result) throws IOException {
