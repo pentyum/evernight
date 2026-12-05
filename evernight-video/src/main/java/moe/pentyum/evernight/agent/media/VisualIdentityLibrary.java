@@ -18,8 +18,20 @@ public class VisualIdentityLibrary {
     private static final Pattern DEEPSEEK_PRO = Pattern.compile("(^|[^a-z])pro([^a-z]|$)");
     private static final List<String> MODELS = discoverModels();
     private final Path root;
+    private final List<String> supportedModels;
 
-    public VisualIdentityLibrary(Path output) { root = output.toAbsolutePath().normalize().resolve("visual-identities"); }
+    public VisualIdentityLibrary(Path output) { this(output,List.of()); }
+
+    /** Additional model slots accept uploads without requiring a packaged default portrait. */
+    public VisualIdentityLibrary(Path output, Collection<String> additionalModels) {
+        root = output.toAbsolutePath().normalize().resolve("visual-identities");
+        var ids = new TreeSet<>(MODELS);
+        for (String id : additionalModels) {
+            if (!SLUG.matcher(id).matches()) throw new IllegalArgumentException("Invalid portrait model ID");
+            ids.add(id);
+        }
+        supportedModels = List.copyOf(ids);
+    }
     public static final class PortraitException extends RuntimeException {
         private final int status;
         public PortraitException(int status,String message){super(message);this.status=status;}
@@ -66,7 +78,7 @@ public class VisualIdentityLibrary {
         return dir;
     }
     private Path imagePath(String id, String model) {
-        if (!MODELS.contains(model)) throw new PortraitException(400,"未知的模型立绘");
+        if (!supportedModels.contains(model)) throw new PortraitException(400,"未知的模型立绘");
         Path path=directory(id).resolve(model+".png");
         if (Files.isSymbolicLink(path)) throw new PortraitException(400,"形象文件路径无效");
         return path;
@@ -85,17 +97,18 @@ public class VisualIdentityLibrary {
     public Catalog catalog() throws IOException {
         if (Files.isSymbolicLink(root)) throw new PortraitException(400,"形象目录无效");
         var groups=new ArrayList<Group>();
-        groups.add(new Group(DEFAULT,DEFAULT,MODELS));
+        groups.add(new Group(DEFAULT,DEFAULT,supportedModels.stream()
+                .filter(m -> MODELS.contains(m) || file(imagePath(DEFAULT,m))).toList()));
         if (Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS)) try(var paths=Files.list(root)) {
             for (Path dir:paths.sorted().toList()) {
                 String id=dir.getFileName().toString();
                 if (DEFAULT.equals(id) || !SLUG.matcher(id).matches() || !Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS)) continue;
                 Path label=dir.resolve("name.txt");
                 groups.add(new Group(id,file(label)?Files.readString(label).strip():id,
-                        MODELS.stream().filter(m -> file(imagePath(id,m))).toList()));
+                        supportedModels.stream().filter(m -> file(imagePath(id,m))).toList()));
             }
         }
-        return new Catalog(MODELS,List.copyOf(groups));
+        return new Catalog(supportedModels,List.copyOf(groups));
     }
     public synchronized void create(String id,String name) throws IOException {
         Path dir=directory(id);

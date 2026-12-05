@@ -28,4 +28,18 @@ class VisualIdentityLibraryTest {
         library.remove("night","gpt");
         assertTrue(library.image("night:gpt").getFilename().endsWith(".webp"));
     }
+    @Test void extraSlotCanExistOnlyInOneGroup(@TempDir Path out) throws Exception {
+        var library=new VisualIdentityLibrary(out,java.util.List.of("extra"));
+        assertTrue(library.catalog().models().contains("extra"));
+        assertFalse(library.catalog().groups().getFirst().models().contains("extra"));
+        assertFalse(library.image("default:extra").exists());
+        library.create("custom","Custom");
+        var png=new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(3,5,BufferedImage.TYPE_INT_ARGB),"png",png);
+        library.upload("custom","extra",png.toByteArray());
+        assertArrayEquals(png.toByteArray(),library.image("custom:extra").getContentAsByteArray());
+        assertEquals(java.util.List.of("extra"),library.catalog().groups().get(1).models());
+        assertFalse(library.image("default:extra").exists());
+        assertThrows(IllegalArgumentException.class,()->new VisualIdentityLibrary(out,java.util.List.of("../escape")));
+    }
 }

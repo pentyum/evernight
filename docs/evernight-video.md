@@ -14,7 +14,7 @@
 
 ## 媒体命令
 
-以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.3.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
+以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.4.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
 
 | 命令参数 | 输入和用途 |
 | --- | --- |
@@ -76,5 +76,7 @@ Windows 使用相同的参数，将 `-cp` 的值写为 `"evernight-video/target/
 ## 模型视觉形象
 
 `VisualIdentityLibrary` 接受应用的媒体数据根目录，在其 `visual-identities/<组 ID>/` 下保存自定义 PNG 和组名。随库提供的默认组包含 16 张全身 WebP。调用 `portraitModel(vendor, model)` 匹配形象，`resolve(group, model)` 选出实际可用的组，`image(ref)` 读取图片。缺少专属立绘时回退到默认组。未匹配的模型返回空值。
+
+应用可通过 `VisualIdentityLibrary(output, additionalModels)` 注册没有内置图片的模型 ID。形象组可单独上传这些模型的 PNG。`catalog().models()` 包含所有可配置 ID，各组的 `models()` 列出该组已有图片的 ID。自定义组和默认组都缺图时，`image(ref).exists()` 返回 `false`。
 
 管理端可通过 `catalog`、`create`、`upload` 和 `remove` 列表、建组、覆盖和恢复立绘。PNG 上限为 8 MB 和 2000 万像素。HTTP 权限、选择形象组的界面与画面排版由使用方提供。

@@ -5,7 +5,7 @@ Evernight 为 AI 狼人杀和原星观测台提供 Java 共享库。两个模块
 | Maven 模块 | 当前版本 | 功能 |
 | --- | --- | --- |
 | [`evernight-server`](docs/evernight-server.md) | `0.2.0` | 对局与观战接口、SSE 事件、规则配置、客户端下载和模型识别 |
-| [`evernight-video`](docs/evernight-video.md) | `0.2.3` | 语音合成、音色和模型视觉形象管理、媒体命令、JSON 清单和配音时间轴 |
+| [`evernight-video`](docs/evernight-video.md) | `0.2.4` | 语音合成、音色和模型视觉形象管理、媒体命令、JSON 清单和配音时间轴 |
 
 ## 本地构建
 
@@ -31,7 +31,7 @@ node --test evernight-video/src/test/js/speech-cues.test.cjs
 <dependency>
     <groupId>moe.pentyum.evernight.agent</groupId>
     <artifactId>evernight-video</artifactId>
-    <version>0.2.3</version>
+    <version>0.2.4</version>
 </dependency>
 ```
 
