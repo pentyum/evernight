@@ -11,7 +11,6 @@ import java.util.Locale;
 
 /** 官方 Qwen3-TTS Base WebUI：保存克隆 PT，再加载 PT 合成；GPU 上的工作串行执行。 */
 public final class QwenTtsProvider implements TtsProvider {
-    @Override public boolean ownsPreset(String preset) { return preset.startsWith("qwen3:"); }
     @Override public int detectionOrder() { return 30; }
 
     private final TtsConfig props;

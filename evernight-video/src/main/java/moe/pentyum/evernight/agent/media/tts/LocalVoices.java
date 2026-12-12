@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /** 视频服务器保存的参考音频，供多个 TTS 共用；Qwen3 的 PT 继续由 QwenVoices 保存。 */
 public class LocalVoices {
-    public static final String AUDIO = "audio:", INDEX = "index-local:", COSY = "cosyvoice-local:", BREEZE = "breeze:";
+    public static final String AUDIO = "audio:", INDEX = TtsPresets.INDEX_LOCAL, COSY = TtsPresets.COSY_LOCAL, BREEZE = TtsPresets.BREEZE;
     public record Voice(String preset, String name, String digest, String extension, String referenceText, long createdAt, long size) { }
     public record Asset(Voice voice, byte[] bytes) { }
     public record Settings(boolean indexTts, boolean cosyVoice) { }

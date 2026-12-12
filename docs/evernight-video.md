@@ -14,7 +14,7 @@
 
 ## 媒体命令
 
-以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.5.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
+以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.6.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
 
 | 命令参数 | 输入和用途 |
 | --- | --- |
@@ -33,6 +33,10 @@
   {"text_file": "chapter-02.txt", "output": "audio/02.wav"}
 ]
 ```
+
+### 预设与缓存
+
+已注册后端可通过 `ownsPreset` 声明专属音色，通用名称回退到 IndexTTS。远程 IndexTTS 的同名预设沿用跨服务共享缓存的约定。相同文本、时长倍率、语言和情感策略可以复用音频，切换服务地址不会强制重新合成。具有不同声音的远程预设请使用不同名称。默认模型立绘按 WebP 文件名发现，厂商名和文件名不一致时用 `evernight-video/portrait-aliases.properties` 指定别名。
 
 ### 远程配音清单
 

@@ -10,12 +10,11 @@ public final class MeloTtsProvider implements TtsProvider {
     private final MeloSpeech speech;
     public MeloTtsProvider(String home) { speech = new MeloSpeech(Path.of(home)); }
     @Override public String id() { return "melo"; }
-    @Override public boolean ownsPreset(String preset) { return "melo:default".equals(preset); }
     @Override public Info detect(String endpoint) { return "melo:local".equals(endpoint) ? probe(endpoint) : null; }
     @Override public int detectionOrder() { return 0; }
     @Override public Info probe(String endpoint) {
         boolean ready = speech.available();
-        return new Info("melo:local",ready,"MeloTTS","",ready,List.of("melo:default"),
+        return new Info("melo:local",ready,"MeloTTS","",ready,List.of(TtsPresets.MELO),
                 ready?null:"请检查 MeloTTS 目录 下的模型及 Python 运行环境","中文 / English",id());
     }
     @Override public byte[] synthesize(Request request) throws IOException, InterruptedException {

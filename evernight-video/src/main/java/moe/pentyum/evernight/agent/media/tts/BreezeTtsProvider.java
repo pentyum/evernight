@@ -11,7 +11,6 @@ import java.util.Locale;
 
 /** Breeze-TTS 2 WebUI 的参考音频克隆接口。 */
 public final class BreezeTtsProvider implements TtsProvider {
-    @Override public boolean ownsPreset(String preset) { return preset.startsWith(LocalVoices.BREEZE); }
     @Override public int detectionOrder() { return 10; }
 
     private final TtsConfig props;

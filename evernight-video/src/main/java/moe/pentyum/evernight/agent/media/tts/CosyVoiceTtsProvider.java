@@ -12,10 +12,9 @@ import java.util.Locale;
 
 /** CosyVoice 官方 WebUI：读取预训练音色，长台词按请求上限分句合成后拼接。 */
 public final class CosyVoiceTtsProvider implements TtsProvider {
-    @Override public boolean ownsPreset(String preset) { return preset.startsWith(PREFIX) || preset.startsWith(LocalVoices.COSY); }
     @Override public int detectionOrder() { return 20; }
 
-    public static final String PREFIX = "cosyvoice:";
+    public static final String PREFIX = TtsPresets.COSY;
     static final int MAX_TEXT_LENGTH = 199;
     private static final String MODE = "预训练音色";
     private final TtsConfig props;

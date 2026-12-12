@@ -17,6 +17,17 @@ public class VisualIdentityLibrary {
     private static final Pattern SLUG = Pattern.compile("[a-z][a-z0-9-]{0,47}");
     private static final Pattern DEEPSEEK_PRO = Pattern.compile("(^|[^a-z])pro([^a-z]|$)");
     private static final List<String> MODELS = discoverModels();
+    private static final Properties ALIASES = aliases();
+
+    private static Properties aliases() {
+        var aliases = new Properties();
+        try (var in = new ClassPathResource("evernight-video/portrait-aliases.properties").getInputStream()) {
+            aliases.load(in);
+            return aliases;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
     private final Path root;
     private final List<String> supportedModels;
 
@@ -59,9 +70,8 @@ public class VisualIdentityLibrary {
     public static String portraitModel(String vendor,String model) {
         if (vendor == null) return null;
         String name = switch (vendor) {
-            case "openai" -> "gpt";
             case "meta" -> Objects.toString(model,"").toLowerCase(Locale.ROOT).contains("muse") ? "muse" : null;
-            default -> vendor;
+            default -> ALIASES.getProperty(vendor, vendor);
         };
         if ("deepseek".equals(name)) {
             String id = Objects.toString(model,"").toLowerCase(Locale.ROOT);

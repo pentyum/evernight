@@ -16,7 +16,7 @@ import java.util.List;
 
 /** 视频服务器持久保存的 Qwen3 克隆音色；PT 按内容存储，改音色会改变配音缓存标识。 */
 public class QwenVoices {
-    public static final String PREFIX = "qwen3:";
+    public static final String PREFIX = TtsPresets.QWEN;
     public static final long MAX_BYTES = 32L << 20;
     private final Path dir;
     private final JsonMapper json;

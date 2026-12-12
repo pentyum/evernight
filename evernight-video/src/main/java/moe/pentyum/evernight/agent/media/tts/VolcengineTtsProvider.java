@@ -18,7 +18,7 @@ import java.util.UUID;
 
 /** 火山引擎豆包语音 V3 单向 HTTP 流。鉴权与目标地址均由视频服务器持有。 */
 public final class VolcengineTtsProvider implements TtsProvider {
-    static final String PREFIX = "volcengine:";
+    static final String PREFIX = TtsPresets.VOLCENGINE;
     static final String MODEL = "doubao-seed-tts-3.0";
     static final String HOST = "voice.cn-beijing.volces.com";
     private static final URI ENDPOINT = URI.create("https://" + HOST + "/api/v3/text-to-speech/");
@@ -41,7 +41,6 @@ public final class VolcengineTtsProvider implements TtsProvider {
     }
 
     @Override public String id() { return VOLCENGINE; }
-    @Override public boolean ownsPreset(String preset) { return preset.startsWith(PREFIX); }
 
     @Override
     public Info probe(String ignored) {

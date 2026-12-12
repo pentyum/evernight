@@ -20,25 +20,11 @@ public interface TtsProvider extends SpeechSynthesizer<TtsProvider.Request> {
 
     /** 已保存的音色标识对应的配音实现；未分配音色时为 null。 */
     static String providerForPreset(String preset) {
-        if (preset == null || preset.isBlank()) return null;
-        if (preset.equals("melo:default")) return "melo";
-        if (preset.startsWith(VolcengineTtsProvider.PREFIX)) return VOLCENGINE;
-        return preset.startsWith("qwen3:") ? QWEN3_TTS
-                : preset.startsWith(CosyVoiceTtsProvider.PREFIX) || preset.startsWith(LocalVoices.COSY) ? COSYVOICE
-                : preset.startsWith(LocalVoices.BREEZE) ? BREEZE_TTS : INDEX_TTS;
+        return TtsPresets.provider(preset);
     }
 
     static String displayName(String provider) {
-        return switch (provider) {
-            case "melo" -> "MeloTTS";
-            case INDEX_TTS -> "IndexTTS";
-            case QWEN3_TTS -> "Qwen3-TTS";
-            case COSYVOICE -> "CosyVoice";
-            case BREEZE_TTS -> "Breeze-TTS";
-            case VOLCENGINE -> "火山引擎 · 豆包语音 3.0 API";
-            case null -> "—";
-            default -> provider;
-        };
+        return TtsPresets.label(provider);
     }
 
     /** 后端标识，独立于音色预设名。 */
@@ -51,7 +37,7 @@ public interface TtsProvider extends SpeechSynthesizer<TtsProvider.Request> {
     }
 
     /** Generic remote preset names belong to the fallback provider. */
-    default boolean ownsPreset(String preset) { return false; }
+    default boolean ownsPreset(String preset) { return TtsPresets.owns(id(), preset); }
 
     /** Return null when this endpoint does not speak the provider's protocol. */
     default Info detect(String endpoint) { return null; }
@@ -62,10 +48,7 @@ public interface TtsProvider extends SpeechSynthesizer<TtsProvider.Request> {
     default Object voiceLock(Request request) { return this; }
 
     static String presetName(String preset) {
-        if (preset == null) return null;
-        return preset.startsWith("qwen3:") || preset.startsWith("cosyvoice:") || LocalVoices.audioPreset(preset)
-                || preset.startsWith(VolcengineTtsProvider.PREFIX)
-                ? preset.substring(preset.indexOf(':') + 1) : preset;
+        return TtsPresets.name(preset);
     }
 
     /**
@@ -74,6 +57,10 @@ public interface TtsProvider extends SpeechSynthesizer<TtsProvider.Request> {
      * @param language 台词的语言：英文回放的配音要让合成服务按英文朗读
      */
     record Request(String endpoint, String preset, String text, double durationFactor, String voice, String language) {
+        public Request {
+            language = language == null || language.isBlank() ? "zh-CN" : TtsProvider.language(language);
+        }
+
         public Request(String endpoint, String preset, String text, double durationFactor, String voice) {
             this(endpoint, preset, text, durationFactor, voice, "zh-CN");
         }

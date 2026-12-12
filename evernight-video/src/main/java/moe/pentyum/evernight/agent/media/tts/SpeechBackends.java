@@ -6,6 +6,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Gradio and cloud synthesis services, sharing their voice stores and credential source. */
 public final class SpeechBackends {
+    private final java.util.Map<String, TtsProvider> providers;
     public final TtsDetector gradio;
     public final VoiceLibrary voices;
     public final LocalVoices audio;
@@ -29,19 +30,17 @@ public final class SpeechBackends {
         cosy = new CosyVoiceTtsProvider(config, json, audio);
         breeze = new BreezeTtsProvider(config, json, audio);
         qwen = new QwenTtsProvider(config, qwenVoices, json);
-        gradio = new TtsDetector(List.of(index, cosy, breeze, qwen));
-        this.voices = new VoiceLibrary(audio, qwenVoices, qwen);
         volcengine = new VolcengineTtsProvider(credentials, catalog, json);
+        var remote = List.<TtsProvider>of(index, cosy, breeze, qwen);
+        gradio = new TtsDetector(remote);
+        providers = TtsDetector.index(java.util.stream.Stream.concat(remote.stream(),
+                java.util.stream.Stream.of(volcengine)).toList());
+        this.voices = new VoiceLibrary(audio, qwenVoices, qwen);
     }
 
     public TtsProvider provider(String id) {
-        return switch (id) {
-            case TtsProvider.INDEX_TTS -> index;
-            case TtsProvider.COSYVOICE -> cosy;
-            case TtsProvider.BREEZE_TTS -> breeze;
-            case TtsProvider.QWEN3_TTS -> qwen;
-            case TtsProvider.VOLCENGINE -> volcengine;
-            default -> throw new TtsException(400, "未知的配音引擎");
-        };
+        var selected = providers.get(id);
+        if (selected == null) throw new TtsException(400, "未知的配音引擎");
+        return selected;
     }
 }
