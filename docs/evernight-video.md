@@ -14,7 +14,7 @@
 
 ## 媒体命令
 
-以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.6.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
+以下示例使用构建产物 `evernight-video/target/evernight-video-0.2.7.jar`。命令中的 `JAR` 代表该文件路径。JSON 清单均为 UTF-8 数组。
 
 | 命令参数 | 输入和用途 |
 | --- | --- |
@@ -36,7 +36,7 @@
 
 ### 预设与缓存
 
-已注册后端可通过 `ownsPreset` 声明专属音色，通用名称回退到 IndexTTS。远程 IndexTTS 的同名预设沿用跨服务共享缓存的约定。相同文本、时长倍率、语言和情感策略可以复用音频，切换服务地址不会强制重新合成。具有不同声音的远程预设请使用不同名称。默认模型立绘按 WebP 文件名发现，厂商名和文件名不一致时用 `evernight-video/portrait-aliases.properties` 指定别名。
+已注册后端可通过 `ownsPreset` 声明专属音色，通用名称回退到 IndexTTS。远程 IndexTTS 的同名预设沿用跨服务共享缓存的约定。相同文本、时长倍率、语言和情感策略可以复用音频，切换服务地址不会强制重新合成。具有不同声音的远程预设请使用不同名称。火山引擎官方预设使用 `volcengine:<voice_id>`，自定义上游预设使用 `volcengine@<endpointId>:<voice_id>`，按上游与模型版本隔离缓存。默认模型立绘按 WebP 文件名发现，厂商名和文件名不一致时用 `evernight-video/portrait-aliases.properties` 指定别名。
 
 ### 远程配音清单
 
@@ -93,3 +93,12 @@ Windows 使用相同的参数，将 `-cp` 的值写为 `"evernight-video/target/
 批量入口 `tts-manifest` 的每条清单记录可用 `"language":"en"` 指定英文朗读和对齐，省略时采用中文。
 
 普通 Qwen3 服务仍可用于配音。对齐接口失败时保留已合成的音频并记录警告，缺少标记的录音走停顿估时。之前缓存的 WAV 保留原有时间信息。
+
+## 火山引擎 3.0 多上游管理
+
+`VolcengineEndpoints` 管理官方默认上游（`https://voice.cn-beijing.volces.com`，固定首位且不可删改）与自定义上游 Base URL 列表（持久化于 `{outputDir}/.settings/volcengine-endpoints.json`）。支持新增、删除、重命名与修改 Base URL，粘贴完整 `/api/v3/...` 路径时自动提取 Base URL。
+
+- **独立凭据与音色目录**：官方默认沿用 `.credentials/volcengine.key`、`volcengine-hidden.txt` 与官方公开目录；自定义上游按 ID 独立存放 `.credentials/volcengine-<id>.key`、`.settings/volcengine-<id>-hidden.txt` 与 `{cacheDir}/volcengine-<id>-speakers.json`，删除上游时同步清理。
+- **远端同步与模型探测**：自定义上游通过 `GET {baseUrl}/api/v3/tts/voices` 拉取音色列表，支持 Unicode 音色 ID 与跨语种标记（`*`），并尝试从 `/tts/health` 或 `/health` 自动识别兼容的 `model_id`。
+- **鉴权验证与回退**：`VolcengineKeyVerifier` 对官方上游维持 WebSocket `init → ready` 鉴权；对自定义上游优先校验 `/api/v3/tts/voices` 并尝试 WebSocket，若上游仅实现 HTTP 流式接口则自动回退为 `http-voices`，也支持跳过验证保存或保存为免鉴权模式（合成时不发送 `X-Api-Key`）。
+- **多上游路由与缓存隔离**：`VolcengineTtsProvider` 聚合所有已就绪上游的可见音色，按 `volcengine:` / `volcengine@<endpointId>:` 路由至对应上游与模型，缓存键按上游前缀、音色 ID、模型 ID 和语速隔离。

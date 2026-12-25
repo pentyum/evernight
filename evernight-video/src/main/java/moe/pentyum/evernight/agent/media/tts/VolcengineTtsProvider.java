@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** 火山引擎豆包语音 V3 单向 HTTP 流。鉴权与目标地址均由视频服务器持有。 */
+/** 火山引擎豆包语音 V3 单向 HTTP 流（支持官方与多自定义上游）。鉴权与目标地址均由视频服务器持有。 */
 public final class VolcengineTtsProvider implements TtsProvider {
     static final String PREFIX = TtsPresets.VOLCENGINE;
     static final String MODEL = "doubao-seed-tts-3.0";
@@ -24,9 +24,7 @@ public final class VolcengineTtsProvider implements TtsProvider {
     private static final URI ENDPOINT = URI.create("https://" + HOST + "/api/v3/text-to-speech/");
     private static final int RATE = 24_000;
 
-    private final URI endpoint;
-    private final VolcengineCredentials keys;
-    private final VolcengineSpeakerCatalog catalog;
+    private final VolcengineEndpoints endpoints;
     private final JsonMapper json;
 
     public VolcengineTtsProvider(VolcengineCredentials keys, VolcengineSpeakerCatalog catalog, JsonMapper json) {
@@ -34,9 +32,11 @@ public final class VolcengineTtsProvider implements TtsProvider {
     }
 
     VolcengineTtsProvider(URI endpoint, VolcengineCredentials keys, VolcengineSpeakerCatalog catalog, JsonMapper json) {
-        this.endpoint = endpoint;
-        this.keys = keys;
-        this.catalog = catalog;
+        this(VolcengineEndpoints.single(endpoint, keys, catalog), json);
+    }
+
+    public VolcengineTtsProvider(VolcengineEndpoints endpoints, JsonMapper json) {
+        this.endpoints = endpoints;
         this.json = json;
     }
 
@@ -44,23 +44,37 @@ public final class VolcengineTtsProvider implements TtsProvider {
 
     @Override
     public Info probe(String ignored) {
-        var voices = catalog.presets();
-        String error = keys.active().isEmpty() ? "请先配置火山引擎 API Key"
-                : voices.isEmpty() ? "请在视频服务器配置火山引擎音色" : null;
         Map<String, String> labels = new LinkedHashMap<>();
         Map<String, String> languages = new LinkedHashMap<>();
-        if (error == null) catalog.visiblePresets().forEach((preset, voice) -> {
-            labels.put(preset, voice.name());
-            languages.put(preset, voice.languageCode());
-        });
-        return new Info(endpoint.toString(), error == null, TtsProvider.displayName(id()), MODEL, error == null,
-                List.copyOf(labels.keySet()), error, null, id(), labels, languages);
+        int readyEndpoints = 0;
+        String firstError = null;
+        for (var ep : endpoints.all()) {
+            var group = ep.probeGroup();
+            if (group.ok()) {
+                readyEndpoints++;
+                ep.catalog().visiblePresets().forEach((preset, voice) -> {
+                    labels.put(preset, voice.name());
+                    languages.put(preset, voice.languageCode());
+                });
+            } else if (firstError == null) {
+                firstError = ep.official()
+                        ? (!ep.credentials().configured() ? "请先配置火山引擎 API Key" : "请在视频服务器配置火山引擎音色")
+                        : group.error();
+            }
+        }
+        boolean ok = readyEndpoints > 0;
+        return new Info(endpoints.official().streamingBaseUri().toString(), ok, TtsProvider.displayName(id()),
+                MODEL, ok, List.copyOf(labels.keySet()), ok ? null : firstError, null, id(), labels, languages);
     }
 
-    private VolcengineVoices.Voice voice(String preset) {
-        var voice = catalog.presets().get(preset);
+    private record ResolvedVoice(VolcengineEndpoints.Endpoint endpoint, VolcengineVoices.Voice voice) {}
+
+    private ResolvedVoice resolve(String preset) {
+        var ref = endpoints.resolvePreset(preset);
+        if (ref == null) throw new TtsException(400, "请选择当前目录中的火山引擎 3.0 音色：" + preset);
+        var voice = ref.endpoint().catalog().presets().get(preset);
         if (voice == null) throw new TtsException(400, "请选择当前目录中的火山引擎 3.0 音色：" + preset);
-        return voice;
+        return new ResolvedVoice(ref.endpoint(), voice);
     }
 
     private static double speed(Request request) {
@@ -77,19 +91,32 @@ public final class VolcengineTtsProvider implements TtsProvider {
 
     @Override
     public String cacheIdentity(Request request) {
-        voice(request.preset());
-        return TtsProvider.super.cacheIdentity(request) + "\u0001" + MODEL + "\u0001" + speed(request);
+        var resolved = resolve(request.preset());
+        String model = resolved.endpoint().effectiveModelId();
+        String modelKey = model != null && !model.isBlank() ? model : "default";
+        return TtsProvider.super.cacheIdentity(request) + "\u0001" + modelKey + "\u0001" + speed(request);
     }
 
     @Override
     public byte[] synthesize(Request request) throws IOException, InterruptedException {
-        var voice = voice(request.preset());
-        String apiKey = VolcengineCredentials.checked(keys.active());
-        byte[] body = json.writeValueAsBytes(Map.of("text",request.text(), "model_id",MODEL,
-                "language_code",request.english() ? "en" : "zh", "enable_subtitle",true,
-                "output_format",Map.of("format","pcm","sample_rate",RATE),
-                "voice_settings",Map.of("speed",speed(request))));
-        HttpURLConnection conn = (HttpURLConnection) voiceUri(endpoint, voice.id(), "streaming").toURL().openConnection();
+        var resolved = resolve(request.preset());
+        var ep = resolved.endpoint();
+        var voice = resolved.voice();
+        if (!ep.credentials().configured()) {
+            throw new TtsException(400, ep.official() ? "请输入火山引擎 API Key" : "请先为「" + ep.displayName() + "」配置 API Key");
+        }
+        String apiKey = ep.official() ? VolcengineCredentials.checked(ep.credentials().active())
+                : VolcengineCredentials.checkedOptional(ep.credentials().active());
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("text", request.text());
+        String model = ep.effectiveModelId();
+        if (model != null && !model.isBlank()) payload.put("model_id", model);
+        payload.put("language_code", request.english() ? "en" : "zh");
+        payload.put("enable_subtitle", true);
+        payload.put("output_format", Map.of("format", "pcm", "sample_rate", RATE));
+        payload.put("voice_settings", Map.of("speed", speed(request)));
+        byte[] body = json.writeValueAsBytes(payload);
+        HttpURLConnection conn = (HttpURLConnection) voiceUri(ep.streamingBaseUri(), voice.id(), "streaming").toURL().openConnection();
         try {
             conn.setConnectTimeout(15_000);
             conn.setReadTimeout(180_000);
@@ -98,13 +125,13 @@ public final class VolcengineTtsProvider implements TtsProvider {
             conn.setDoOutput(true);
             conn.setFixedLengthStreamingMode(body.length);
             conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("X-Api-Key", apiKey);
+            if (!apiKey.isEmpty()) conn.setRequestProperty("X-Api-Key", apiKey);
             conn.setRequestProperty("X-Request-Id", UUID.randomUUID().toString());
             try (var out = conn.getOutputStream()) { out.write(body); }
             int status = conn.getResponseCode();
             String logId = conn.getHeaderField("X-Request-Id");
             if (logId == null) logId = conn.getHeaderField("X-Tt-Logid");
-            String trace = logId == null ? "" : "（Log ID: " + logId.replace(apiKey, "***") + "）";
+            String trace = logId == null ? "" : "（Log ID: " + redact(logId, apiKey) + "）";
             if (status != 200) {
                 String detail = "";
                 try (var error = conn.getErrorStream()) {
@@ -122,10 +149,14 @@ public final class VolcengineTtsProvider implements TtsProvider {
         }
     }
 
+    private static String redact(String value, String key) {
+        return key == null || key.isEmpty() ? value : value.replace(key, "***");
+    }
+
     private static String errorDetail(JsonNode frame, String key) {
         if (frame == null) return "";
         JsonNode error = frame.path("error");
-        String detail = (error.path("code").asString("") + " " + error.path("message").asString("")).strip().replace(key, "***");
+        String detail = redact((error.path("code").asString("") + " " + error.path("message").asString("")).strip(), key);
         return detail.isEmpty() ? "" : " · " + detail.substring(0, Math.min(detail.length(), 400));
     }
 

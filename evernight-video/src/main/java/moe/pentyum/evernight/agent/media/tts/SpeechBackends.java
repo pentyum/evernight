@@ -13,6 +13,7 @@ public final class SpeechBackends {
     public final QwenVoices qwenVoices;
     public final VolcengineCredentials credentials;
     public final VolcengineSpeakerCatalog catalog;
+    public final VolcengineEndpoints volcengineEndpoints;
     public final VolcengineKeyVerifier verifier;
     public final IndexTtsProvider index;
     public final CosyVoiceTtsProvider cosy;
@@ -25,12 +26,13 @@ public final class SpeechBackends {
         qwenVoices = new QwenVoices(config, json);
         credentials = new VolcengineCredentials(config, key);
         catalog = new VolcengineSpeakerCatalog(config, voices);
-        verifier = new VolcengineKeyVerifier(credentials, catalog);
+        volcengineEndpoints = new VolcengineEndpoints(config, json, credentials, catalog);
+        verifier = new VolcengineKeyVerifier(volcengineEndpoints);
         index = new IndexTtsProvider(config, json, audio);
         cosy = new CosyVoiceTtsProvider(config, json, audio);
         breeze = new BreezeTtsProvider(config, json, audio);
         qwen = new QwenTtsProvider(config, qwenVoices, json);
-        volcengine = new VolcengineTtsProvider(credentials, catalog, json);
+        volcengine = new VolcengineTtsProvider(volcengineEndpoints, json);
         var remote = List.<TtsProvider>of(index, cosy, breeze, qwen);
         gradio = new TtsDetector(remote);
         providers = TtsDetector.index(java.util.stream.Stream.concat(remote.stream(),

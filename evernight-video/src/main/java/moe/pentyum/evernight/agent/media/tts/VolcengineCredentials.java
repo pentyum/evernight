@@ -17,30 +17,50 @@ import java.util.List;
 public final class VolcengineCredentials {
     private final Path file;
     private final String serverKey;
+    private final boolean allowEmpty;
 
     public VolcengineCredentials(TtsConfig video, String serverKey) {
-        this.file = Path.of(video.outputDir(), ".credentials", "volcengine.key");
-        this.serverKey = serverKey.strip();
+        this(Path.of(video.outputDir(), ".credentials", "volcengine.key"), serverKey, false);
     }
 
-    private String savedKey() {
+    VolcengineCredentials(Path file, String serverKey, boolean allowEmpty) {
+        this.file = file;
+        this.serverKey = serverKey == null ? "" : serverKey.strip();
+        this.allowEmpty = allowEmpty;
+    }
+
+    private String savedRaw() {
         try {
-            return checked(Files.readString(file));
+            return Files.readString(file);
         } catch (NoSuchFileException e) {
-            return "";
+            return null;
         } catch (IOException e) {
             throw new TtsException(500, "无法读取火山引擎密钥文件，请检查视频服务的文件权限");
         }
     }
 
     public String source() {
-        if (Files.isRegularFile(file)) return "saved";
+        String raw = savedRaw();
+        if (raw != null) {
+            String stripped = raw.strip();
+            if (stripped.isEmpty()) return allowEmpty ? "empty" : "none";
+            return "saved";
+        }
         return serverKey.isEmpty() ? "none" : "server";
     }
 
+    public boolean configured() {
+        return !"none".equals(source());
+    }
+
     String active() {
-        String saved = savedKey();
-        return saved.isEmpty() ? serverKey : saved;
+        String raw = savedRaw();
+        if (raw != null) {
+            String stripped = raw.strip();
+            if (stripped.isEmpty() && allowEmpty) return "";
+            return checked(stripped);
+        }
+        return serverKey;
     }
 
     static String checked(String value) {
@@ -52,7 +72,22 @@ public final class VolcengineCredentials {
         return key;
     }
 
+    static String checkedOptional(String value) {
+        String key = value == null ? "" : value.strip();
+        if (key.isEmpty()) return "";
+        return checked(key);
+    }
+
     void save(String key) throws IOException {
+        writeKey(checked(key));
+    }
+
+    void saveOptional(String key) throws IOException {
+        String clean = allowEmpty ? checkedOptional(key) : checked(key);
+        writeKey(clean);
+    }
+
+    private void writeKey(String key) throws IOException {
         Path dir = Files.createDirectories(file.getParent());
         Path tmp = Files.createTempFile(dir, ".volcengine-", ".tmp");
         try {
@@ -67,5 +102,9 @@ public final class VolcengineCredentials {
         } finally {
             Files.deleteIfExists(tmp);
         }
+    }
+
+    void delete() throws IOException {
+        Files.deleteIfExists(file);
     }
 }

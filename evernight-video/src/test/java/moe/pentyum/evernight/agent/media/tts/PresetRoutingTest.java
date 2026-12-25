@@ -13,11 +13,30 @@ class PresetRoutingTest {
         assertEquals("cosyvoice", TtsProvider.providerForPreset("cosyvoice-local:Alice"));
         assertEquals("breeze-tts", TtsProvider.providerForPreset("breeze:Alice"));
         assertEquals("volcengine", TtsProvider.providerForPreset("volcengine:Alice"));
+        assertEquals("volcengine", TtsProvider.providerForPreset("volcengine@abc12345:林尼"));
         assertEquals("melo", TtsProvider.providerForPreset("melo:default"));
         assertNull(TtsProvider.providerForPreset(""));
         assertEquals("Alice", TtsProvider.presetName("cosyvoice-local:Alice"));
+        assertEquals("Alice", TtsProvider.presetName("volcengine:Alice"));
+        assertEquals("林尼", TtsProvider.presetName("volcengine@abc12345:林尼"));
         assertEquals("melo:default", TtsProvider.presetName("melo:default"));
         assertTrue(new TtsProvider.Request("", "Alice", "Hello", 1, "1", "en-US").english());
+    }
+
+    @Test void volcengineBaseUrlNormalizationAndPrefixes() {
+        assertEquals("volcengine:", VolcengineEndpoints.presetPrefix(null));
+        assertEquals("volcengine:", VolcengineEndpoints.presetPrefix(VolcengineEndpoints.OFFICIAL_ID));
+        assertEquals("volcengine@abc12345:", VolcengineEndpoints.presetPrefix("abc12345"));
+        assertEquals("https://tts.example.com:8443",
+                VolcengineEndpoints.normalizeBaseUrl("https://tts.example.com:8443/api/v3/text-to-speech/{voice_id}/streaming"));
+        assertEquals("https://voice.cn-beijing.volces.com",
+                VolcengineEndpoints.normalizeBaseUrl("https://voice.cn-beijing.volces.com:443/"));
+        assertEquals("https://proxy.example.com/tts-prefix",
+                VolcengineEndpoints.normalizeBaseUrl("https://proxy.example.com/tts-prefix/api/v3/tts/voices"));
+        assertThrows(TtsException.class, () -> VolcengineEndpoints.normalizeBaseUrl(""));
+        assertThrows(TtsException.class, () -> VolcengineEndpoints.normalizeBaseUrl("ftp://example.com"));
+        assertThrows(TtsException.class, () -> VolcengineEndpoints.normalizeBaseUrl("https://user:pass@example.com"));
+        assertThrows(TtsException.class, () -> VolcengineEndpoints.normalizeBaseUrl("https://example.com?token=1"));
     }
 
     @Test void remoteIndexPresetsIntentionallyShareCacheAcrossServers() {

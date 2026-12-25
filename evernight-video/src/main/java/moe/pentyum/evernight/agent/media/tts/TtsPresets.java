@@ -6,6 +6,7 @@ import java.util.List;
 public final class TtsPresets {
     public static final String INDEX_LOCAL = "index-local:", COSY_LOCAL = "cosyvoice-local:", BREEZE = "breeze:";
     public static final String QWEN = "qwen3:", COSY = "cosyvoice:", VOLCENGINE = "volcengine:";
+    public static final String VOLCENGINE_SCOPED = "volcengine@";
     public static final String MELO = "melo:default";
 
     private record Backend(String id, String label, List<String> prefixes) {}
@@ -14,7 +15,7 @@ public final class TtsPresets {
             new Backend(TtsProvider.QWEN3_TTS, "Qwen3-TTS", List.of(QWEN)),
             new Backend(TtsProvider.COSYVOICE, "CosyVoice", List.of(COSY, COSY_LOCAL)),
             new Backend(TtsProvider.BREEZE_TTS, "Breeze-TTS", List.of(BREEZE)),
-            new Backend(TtsProvider.VOLCENGINE, "火山引擎 · 豆包语音 3.0 API", List.of(VOLCENGINE)),
+            new Backend(TtsProvider.VOLCENGINE, "火山引擎 · 豆包语音 3.0 API", List.of(VOLCENGINE, VOLCENGINE_SCOPED)),
             new Backend("melo", "MeloTTS", List.of()));
 
     private TtsPresets() {}
@@ -23,7 +24,11 @@ public final class TtsPresets {
         if (MELO.equals(preset)) return "melo";
         if (preset != null) {
             for (Backend backend : BUILTINS) {
-                for (String prefix : backend.prefixes()) if (preset.startsWith(prefix)) return backend.id();
+                for (String prefix : backend.prefixes()) {
+                    if (prefix.equals(VOLCENGINE_SCOPED)) {
+                        if (preset.startsWith(VOLCENGINE_SCOPED) && preset.indexOf(':') > VOLCENGINE_SCOPED.length()) return backend.id();
+                    } else if (preset.startsWith(prefix)) return backend.id();
+                }
             }
         }
         return null;
