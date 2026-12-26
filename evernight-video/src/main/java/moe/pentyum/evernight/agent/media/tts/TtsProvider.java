@@ -105,6 +105,21 @@ public interface TtsProvider extends SpeechSynthesizer<TtsProvider.Request> {
     // Preserve the provider SPI for plugins compiled against the original judge video server.
     @Override byte[] synthesize(Request request) throws IOException, InterruptedException;
 
+    /** 后端在给定地址上是否支持原生批量合成（如支持 GPU 批处理的 Qwen3-TTS Base WebUI）。 */
+    default boolean supportsBatch(String endpoint) {
+        return false;
+    }
+
+    /**
+     * 批量合成同一后端的多段配音（按输入顺序返回对应 WAV）。
+     * 默认逐条回退到 {@link #synthesize(Request)}，支持 GPU 批处理的后端可覆写为单次批量推理。
+     */
+    default List<byte[]> synthesizeBatch(List<Request> requests) throws IOException, InterruptedException {
+        List<byte[]> out = new java.util.ArrayList<>(requests.size());
+        for (Request request : requests) out.add(synthesize(request));
+        return out;
+    }
+
     @FunctionalInterface interface AudioStore extends SpeechSynthesizer.AudioStore {}
 
     default void synthesizeAndStore(Request request, AudioStore target) throws IOException, InterruptedException {

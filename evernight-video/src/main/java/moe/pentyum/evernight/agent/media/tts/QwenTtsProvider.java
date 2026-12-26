@@ -83,6 +83,18 @@ public final class QwenTtsProvider implements TtsProvider {
     public synchronized void deleteVoice(String preset) { voices.delete(preset); }
 
     @Override
+    public boolean supportsBatch(String endpoint) {
+        try {
+            return client(endpoint).has("load_prompt_and_gen_batch");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
     public synchronized byte[] synthesize(Request request) throws IOException, InterruptedException {
         QwenVoices.Asset asset = voices.asset(request.preset());
         GradioClient client = client(request.endpoint());
@@ -90,8 +102,59 @@ public final class QwenTtsProvider implements TtsProvider {
         String language = request.english() ? "English" : "Chinese";
         JsonNode result = client.run("load_prompt_and_gen", json.createArrayNode().add(file).add(request.text()).add(language));
         byte[] wav = PcmTempo.stretch(client.download(resultPath(result)), request.durationFactor());
-        if (!client.has("align_timeline")) return wav;
+        return client.has("align_timeline") ? align(client, wav, request) : wav;
+    }
+
+    @Override
+    public synchronized List<byte[]> synthesizeBatch(List<Request> requests) throws IOException, InterruptedException {
+        if (requests == null || requests.isEmpty()) return List.of();
+        if (requests.size() == 1) return List.of(synthesize(requests.getFirst()));
+        String endpoint = requests.getFirst().endpoint();
+        boolean sameEndpoint = requests.stream().allMatch(r -> java.util.Objects.equals(
+                GradioClient.normalize(r.endpoint() == null || r.endpoint().isBlank() ? props.ttsUrl() : r.endpoint()),
+                GradioClient.normalize(endpoint == null || endpoint.isBlank() ? props.ttsUrl() : endpoint)));
+        GradioClient client = client(endpoint);
+        if (!sameEndpoint || !client.has("load_prompt_and_gen_batch")) {
+            return TtsProvider.super.synthesizeBatch(requests);
+        }
+        var uploaded = new java.util.LinkedHashMap<String, Integer>();
+        var files = json.createArrayNode();
+        var items = json.createArrayNode();
+        for (Request request : requests) {
+            Integer promptIndex = uploaded.get(request.preset());
+            if (promptIndex == null) {
+                promptIndex = uploaded.size();
+                QwenVoices.Asset asset = voices.asset(request.preset());
+                files.add(client.upload(asset.bytes(), "voice-" + promptIndex + ".pt"));
+                uploaded.put(request.preset(), promptIndex);
+            }
+            items.add(json.createObjectNode()
+                    .put("promptIndex", promptIndex)
+                    .put("text", request.text())
+                    .put("language", request.english() ? "English" : "Chinese"));
+        }
+        JsonNode result = client.run("load_prompt_and_gen_batch",
+                json.createArrayNode().add(files).add(json.writeValueAsString(items)));
+        JsonNode outputs = result.path(0);
+        if (!outputs.isArray() || outputs.size() != requests.size()) {
+            throw new IOException("Qwen3-TTS 批量合成：" + result.path(1).asString("返回文件数量与请求不一致"));
+        }
+        boolean hasAligner = client.has("align_timeline");
+        List<byte[]> wavs = new java.util.ArrayList<>(requests.size());
+        for (int i = 0; i < requests.size(); i++) {
+            JsonNode file = outputs.path(i);
+            String path = file.isString() ? file.asString("") : file.path("path").asString("");
+            if (path.isBlank()) throw new IOException("Qwen3-TTS 批量合成：第 " + (i + 1) + " 段没有返回文件");
+            Request request = requests.get(i);
+            byte[] wav = PcmTempo.stretch(client.download(path), request.durationFactor());
+            wavs.add(hasAligner ? align(client, wav, request) : wav);
+        }
+        return wavs;
+    }
+
+    private byte[] align(GradioClient client, byte[] wav, Request request) throws InterruptedException {
         try {
+            String language = request.english() ? "English" : "Chinese";
             var audio = client.upload(wav, "speech.wav");
             var outputs = client.run("align_timeline", json.createArrayNode().add(audio).add(request.text()).add(language));
             return SpeechTimeline.fromAlignment(wav, outputs.path(0), json);
